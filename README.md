@@ -17,17 +17,7 @@ To package an Apple silicon DMG and ZIP with the Safari extension embedded:
 npm run package:mac
 ```
 
-The `.dmg` and `.zip` are written to `dist/` and target Apple silicon (`arm64`) only. Published GitHub releases attach the `.zip` so it can be downloaded directly from the release page. The person testing it does not need Node.js or npm: open the disk image, drag MeetBridge to Applications, then launch it once so macOS registers its URL handlers and Safari discovers the embedded extension. The app uses Chromium from Electron 45. This is an unsigned development build; wider distribution requires signing and notarization.
-
-### Open an unsigned download
-
-Because the release build is unsigned, macOS may block it as damaged or from an unidentified developer. After moving MeetBridge to Applications, remove the download quarantine attribute with:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/MeetBridge.app
-```
-
-Then open MeetBridge from Applications. If you placed it elsewhere, replace `/Applications/MeetBridge.app` with the app's full path. Only do this for a copy of MeetBridge you trust.
+The `.dmg` and `.zip` are written to `dist/` and target Apple silicon (`arm64`) only. [Releases of this fork](https://github.com/gmr/meetbridge/releases) have a signed and notarized `.dmg` and `.zip`. The person testing it does not need Node.js or npm: open the disk image, drag MeetBridge to Applications, then launch it once so macOS registers its URL handlers and Safari discovers the embedded extension. The app uses Chromium from Electron 45. `npm run package:mac` makes a local build that is not notarized; see [Signed releases](#signed-releases-gmr-fork).
 
 ## Signed releases (gmr fork)
 
@@ -49,12 +39,12 @@ Install the Git hooks once with `brew install pre-commit` and `pre-commit instal
 
 1. Move MeetBridge to Applications and open it once. Safari discovers the extension bundled inside the app after the app has been launched.
 2. In Safari, open **Safari → Settings → Advanced** and enable **Show Develop menu in menu bar** (the wording may be **Show features for web developers** on newer macOS versions).
-3. In the menu bar, choose **Develop → Allow Unsigned Extensions**.
+3. For a local unsigned build only: in the menu bar, choose **Develop → Allow Unsigned Extensions**.
 4. Open **Safari → Settings → Extensions** and check **MeetBridge**. If you use Safari profiles, make sure it is enabled for the profile you browse with.
 5. Grant MeetBridge website access. Allow `meet.google.com` for direct Meet links. To intercept a Meet link clicked on another site, such as Slack, also allow access to that site. Choose **Always Allow on Every Website** if you want it to catch Meet links wherever they appear; this lets the extension inspect link destinations on those pages.
 6. Reload any Safari pages that were already open.
 
-The extension only checks whether link destinations are Google Meet URLs; it does not send browsing data to a service. **Allow Unsigned Extensions** is needed for this unsigned testing build.
+The extension only checks whether link destinations are Google Meet URLs; it does not send browsing data to a service.
 
 ### Fallback: load the extension temporarily from the repository
 
