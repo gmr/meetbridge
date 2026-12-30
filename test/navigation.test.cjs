@@ -12,23 +12,80 @@ const windows = [];
 const external = [];
 const ipc = {};
 let menu;
+const prompts = [];
+const dialog = { showMessageBox: async (_window, options) => (prompts.push(options), { response: 0 }) };
 const Menu = { buildFromTemplate: (template) => template, setApplicationMenu: (value) => (menu = value) };
 const shell = { openExternal: async (url) => external.push(url) };
-class BrowserWindow {
-  constructor() {
-    windows.push(this);
-  }
+class WebContents {
+  url = '';
   on() {}
-  show() {}
   focus() {}
-  setTitle(title) {
-    this.title = title;
+  send() {}
+  isLoadingMainFrame() {
+    return false;
+  }
+  async executeJavaScript() {
+    return this.inCall === true;
+  }
+  close() {
+    this.closed = true;
+  }
+  getURL() {
+    return this.url;
+  }
+  getTitle() {
+    return 'Page';
   }
   loadURL(url) {
     this.url = url;
   }
   loadFile(file) {
-    this.url = path.basename(file);
+    this.url = require('node:url').pathToFileURL(file).href;
+  }
+}
+const views = [];
+let tick;
+global.setInterval = (callback) => (tick = callback);
+global.clearInterval = () => (tick = null);
+class WebContentsView {
+  webContents = new WebContents();
+  constructor() {
+    views.push(this);
+  }
+  setBounds(bounds) {
+    this.bounds = bounds;
+  }
+  setBorderRadius() {}
+  setVisible(visible) {
+    this.visible = visible;
+  }
+}
+class BrowserWindow {
+  webContents = new WebContents();
+  contentView = { addChildView() {} };
+  listeners = {};
+  constructor() {
+    windows.push(this);
+  }
+  on(name, listener) {
+    this.listeners[name] = listener;
+  }
+  show() {}
+  isFullScreen() {
+    return false;
+  }
+  focus() {}
+  setTitle(title) {
+    this.title = title;
+  }
+  getContentBounds() {
+    return { width: 1000, height: 800 };
+  }
+  loadURL(url) {
+    this.url = url;
+  }
+  loadFile(file) {
+    this.webContents.loadFile(file);
   }
   isDestroyed() {
     return false;
@@ -48,7 +105,15 @@ const app = {
 const load = Module._load;
 Module._load = function (name, ...rest) {
   return name === 'electron'
-    ? { app, BrowserWindow, Menu, shell, ipcMain: { handle: (name, handler) => (ipc[name] = handler) } }
+    ? {
+        app,
+        BrowserWindow,
+        WebContentsView,
+        Menu,
+        dialog,
+        shell,
+        ipcMain: { handle: (name, handler) => (ipc[name] = handler) },
+      }
     : load.call(this, name, ...rest);
 };
 require('../src/main.js');
@@ -56,17 +121,17 @@ require('../src/main.js');
 test('the homepage setting opens Google Meet when there is no link', () => {
   fs.writeFileSync(path.join(userData, 'settings.json'), '{"openMeetHome":true}');
   handlers.activate();
-  assert.strictEqual(windows[0].url, 'https://meet.google.com/');
+  const [meet] = views;
+  assert.strictEqual(meet.webContents.url, 'https://meet.google.com/');
+  assert.strictEqual(meet.visible, true);
 });
 
 test('other sites never replace the meeting window; popups are guarded', () => {
   const open = (url) => handlers['open-url']({ preventDefault() {} }, url);
   open('https://meet.google.com/abc-defg-hij');
   open('https://example.com/login');
-  assert.deepStrictEqual(
-    windows.map((window) => window.url),
-    ['https://meet.google.com/abc-defg-hij', 'https://example.com/login'],
-  );
+  assert.strictEqual(views[0].webContents.url, 'https://meet.google.com/abc-defg-hij');
+  assert.strictEqual(windows[1].url, 'https://example.com/login');
   // The title is only set from a committed page, never from a pending URL.
   assert.strictEqual(windows[1].title, undefined);
 
@@ -90,6 +155,7 @@ test('other sites never replace the meeting window; popups are guarded', () => {
     ['about:blank', 'Untrusted page'],
   ]) {
     contents['did-navigate']({ preventDefault() {} }, url);
+    contents.getTitle = () => 'Page';
     contents.getURL = () => 'https://pending.example/';
     contents['page-title-updated']({ preventDefault() {} });
     assert.strictEqual(contents.window.title, title, url);
@@ -104,15 +170,35 @@ test('other sites never replace the meeting window; popups are guarded', () => {
   }
 });
 
-test('the home screen setting adds View > Application Homepage', () => {
-  const homeURL = require('node:url').pathToFileURL(path.join(__dirname, '../src/index.html')).href;
-  const event = { sender: { isDestroyed: () => false, getURL: () => homeURL } };
-  const viewMenu = () => menu.find((item) => item.label === 'View').submenu;
+test('the sidebar switches screens and the call survives', async () => {
+  const [meet] = views;
+  const shell = windows[0].webContents;
+  const homeEvent = { sender: { isDestroyed: () => false, getURL: () => shell.url } };
+  const open = (url) => handlers['open-url']({ preventDefault() {} }, url);
 
-  assert.deepStrictEqual(ipc['set-open-meet-home'](event, false), { ok: true });
-  assert.notStrictEqual(viewMenu()[0].label, 'Application Homepage');
-  ipc['set-open-meet-home'](event, true);
-  assert.strictEqual(ipc['get-open-meet-home'](event), true);
-  viewMenu()[0].click();
-  assert.strictEqual(windows[0].url, 'index.html');
+  ipc['set-view']({ sender: shell }, 'deck');
+  assert.strictEqual(meet.visible, false);
+  ipc['set-view']({ sender: meet.webContents }, 'meet');
+  assert.strictEqual(meet.visible, false, 'only the shell can switch screens');
+
+  // The homepage link must not replace a meeting that is in progress.
+  assert.strictEqual(ipc['open-meeting'](homeEvent, 'https://meet.google.com/').ok, true);
+  assert.strictEqual(meet.webContents.url, 'https://meet.google.com/abc-defg-hij');
+  assert.strictEqual(meet.visible, true);
+  windows[0].listeners.resize();
+  assert.deepStrictEqual(meet.bounds, { x: 92, y: 8, width: 900, height: 784 });
+
+  meet.webContents.inCall = true;
+  await tick();
+  open('https://meet.google.com/zzz-zzzz-zzz');
+  assert.strictEqual(prompts.length, 1);
+  await new Promise(setImmediate);
+  assert.strictEqual(meet.webContents.url, 'https://meet.google.com/abc-defg-hij', 'Stay in Call keeps the call');
+
+  ipc['set-view']({ sender: shell }, 'home');
+  assert.strictEqual(meet.visible, false);
+
+  windows[0].listeners.closed();
+  assert.strictEqual(meet.webContents.closed, true);
+  assert.strictEqual(tick, null);
 });
