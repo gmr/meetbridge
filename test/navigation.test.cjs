@@ -12,6 +12,8 @@ const windows = [];
 const external = [];
 const ipc = {};
 let menu;
+let themeUpdated;
+const nativeTheme = { themeSource: 'system', on: (_name, listener) => (themeUpdated = listener) };
 const prompts = [];
 const dialog = { showMessageBox: async (_window, options) => (prompts.push(options), { response: 0 }) };
 const Menu = { buildFromTemplate: (template) => template, setApplicationMenu: (value) => (menu = value) };
@@ -75,6 +77,7 @@ class BrowserWindow {
     return false;
   }
   focus() {}
+  setBackgroundColor() {}
   setTitle(title) {
     this.title = title;
   }
@@ -109,6 +112,7 @@ Module._load = function (name, ...rest) {
         app,
         BrowserWindow,
         WebContentsView,
+        nativeTheme,
         Menu,
         dialog,
         shell,
@@ -116,7 +120,7 @@ Module._load = function (name, ...rest) {
       }
     : load.call(this, name, ...rest);
 };
-require('../src/main.js');
+const { appearanceMenu } = require('../src/main.js');
 
 test('the app starts on the home screen', () => {
   handlers.activate();
@@ -198,4 +202,29 @@ test('the sidebar switches screens and the call survives', async () => {
   windows[0].listeners.closed();
   assert.strictEqual(meet.webContents.closed, true);
   assert.strictEqual(tick, null);
+});
+
+test('the Appearance menu sets and saves the theme', () => {
+  appearanceMenu()
+    .submenu.find((item) => item.label === 'Dark')
+    .click();
+  assert.strictEqual(nativeTheme.themeSource, 'dark');
+  assert.strictEqual(fs.readFileSync(path.join(userData, 'theme'), 'utf8'), 'dark');
+});
+
+test('a theme change darkens or restores the Meet page', async () => {
+  handlers.activate();
+  const sent = [];
+  views.at(-1).webContents.debugger = {
+    isAttached: () => true,
+    sendCommand: async (name, params) => sent.push([name, params.enabled]),
+  };
+  nativeTheme.shouldUseDarkColors = true;
+  themeUpdated();
+  nativeTheme.shouldUseDarkColors = false;
+  themeUpdated();
+  assert.deepStrictEqual(sent, [
+    ['Emulation.setAutoDarkModeOverride', true],
+    ['Emulation.setAutoDarkModeOverride', false],
+  ]);
 });
