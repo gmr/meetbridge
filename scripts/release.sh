@@ -52,7 +52,7 @@ xcodebuild -project MeetBridge.xcodeproj -scheme MeetBridgeExtension -configurat
 npx electron-builder --mac dmg --arm64 --publish never -c.electronFuses.resetAdHocDarwinSignature=false
 
 codesign --verify --deep --strict "$APP"
-codesign -dv "$APP/Contents/PlugIns/MeetBridgeExtension.appex" 2>&1 | grep -q "TeamIdentifier=$TEAM" ||
+codesign -dv "$APP/Contents/PlugIns/MeetBridgeExtension.appex" 2>&1 | grep "TeamIdentifier=$TEAM" >/dev/null ||
   fail 'the Safari extension lost its Developer ID signature'
 codesign --force --timestamp --sign "Developer ID Application: $CSC_NAME" "$DMG"
 
