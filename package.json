@@ -1,6 +1,6 @@
 {
   "name": "meetbridge",
-  "version": "0.2.0-gmr",
+  "version": "0.3.0-gmr",
   "private": true,
   "description": "A macOS Google Meet app powered by embedded Chromium.",
   "main": "src/main.js",
