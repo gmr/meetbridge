@@ -29,6 +29,14 @@ xattr -dr com.apple.quarantine /Applications/MeetBridge.app
 
 Then open MeetBridge from Applications. If you placed it elsewhere, replace `/Applications/MeetBridge.app` with the app's full path. Only do this for a copy of MeetBridge you trust.
 
+## Signed releases (gmr fork)
+
+The `release` branch publishes signed and notarized builds from a Mac that has the Developer ID certificate.
+
+1. One time only: `xcrun notarytool store-credentials meetbridge --apple-id <your-apple-id> --team-id 6ZWB9X826X`
+2. Set the new version: `npm version <version> --no-git-tag-version`. Commit and push.
+3. Run `scripts/release.sh`. To build and sign without publishing, add `--dry-run`.
+
 ## Code checks
 
 Install the Git hooks once with `brew install pre-commit` and `pre-commit install`. Before the first commit, run `pre-commit run --all-files` and stage any files it formats. The hooks check JavaScript with ESLint, format supported source and configuration files with Prettier, lint Swift with SwiftLint, validate Xcode property lists and scheme XML, and check common file hygiene issues. The GitHub Actions build runs the same checks for pushes and pull requests to `main`.
